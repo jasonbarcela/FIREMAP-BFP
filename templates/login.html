@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% set page_title = "Login" %}
+{% block shell %}
+<div class="login-page">
+  <header class="login-header">
+    <img src="{{ url_for('static', filename='img/seal.png') }}" alt="BFP seal">
+    <div><strong>BFP CAMSUR</strong><span>Emergency Resource Decision Support System</span></div>
+  </header>
+  <div class="login-main">
+    <section class="login-hero">
+      <small>OPERATIONS PORTAL</small>
+      <h1>Fire safety.<br>Coordinated response.</h1>
+      <p>Manage incident reports, assess risk, and find emergency resources across Camarines Sur.</p>
+    </section>
+    <section class="login-card">
+      <h2>BFP Portal Login</h2>
+      <p class="card-sub">Sign in with your official account.</p>
+      {% with msgs = get_flashed_messages() %}{% for m in msgs %}<div class="form-error" role="alert">{{ m }}</div>{% endfor %}{% endwith %}
+      <form method="post" novalidate id="loginForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label for="username">Username</label>
+          <input class="input" id="username" name="username" placeholder="Enter username" autocomplete="username" autofocus required></div>
+        <div class="field"><label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" placeholder="Enter password" autocomplete="current-password" required></div>
+        <button class="btn btn-primary btn-block" type="submit">Login</button>
+      </form>
+      <div class="login-links">
+        <a class="forgot" href="{{ url_for('forgot') }}">Forgot Password?</a>
+        <span>Need help? Contact your station admin</span>
+      </div>
+    </section>
+  </div>
+  <div class="login-footer">Authorized personnel access &middot; Demonstration data. Not official BFP records.</div>
+</div>
+{% endblock %}

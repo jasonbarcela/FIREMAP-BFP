@@ -1,0 +1,5 @@
+<nav class="subnav" aria-label="Settings sections">
+  <a href="{{ url_for('settings') }}" class="{{ 'active' if request.endpoint in ('settings', 'change_password') }}">Profile</a>
+  {% if can('users.manage') %}<a href="{{ url_for('user_roles') }}" class="{{ 'active' if request.endpoint == 'user_roles' }}">User Roles</a>
+  <a href="{{ url_for('admin') }}" class="{{ 'active' if request.endpoint == 'admin' }}">Administration</a>{% endif %}
+</nav>

@@ -1,0 +1,15 @@
+{% from "macros.html" import icon %}
+<aside class="sidebar" aria-label="Main navigation">
+  <div class="brand"><img src="{{ url_for('static', filename='img/seal.png') }}" alt="BFP seal"><span>BFP CAMSUR</span></div>
+  <div class="brand-sub">Emergency Resource<br>Decision Support System</div>
+  <ul class="nav">
+    {% for endpoint, label, ic in nav_items %}
+    <li><a href="{{ nav_url(endpoint) }}" class="{{ 'active' if is_active(endpoint) }}" {% if is_active(endpoint) %}aria-current="page"{% endif %} data-label="{{ label }}">{{ icon(ic) }}<span>{{ label }}</span></a></li>
+    {% endfor %}
+  </ul>
+  <div class="sidebar-user">
+    <div class="who"><span class="avatar">{{ user.initials }}</span>
+      <div class="meta"><strong>{{ user.name }}</strong>{{ user.role }}</div></div>
+    <div class="foot">{{ user.station }}<br><br>{{ summary.incidents }} incidents &bull; {{ summary.open_reports }} open reports</div>
+  </div>
+</aside>

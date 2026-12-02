@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, risk_pill, status_pill %}
+{% set page_title = "Incident Reports" %}{% set crumb = "Incident Reports / " ~ i.id %}
+{% block head %}<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+{{ page_header(i.id, i.type ~ " • Brgy. " ~ i.barangay ~ ", " ~ i.municipality) }}
+<div class="page-body">
+<section class="card">
+  <h2 class="card-title">Report details</h2>
+  <dl class="details mt">
+    <div><dt>Time of alarm</dt><dd>{{ i.when }}</dd></div><div><dt>Location</dt><dd>Brgy. {{ i.barangay }}, {{ i.municipality }}{% if i.address %}<br><span class="muted sm">{{ i.address }}</span>{% endif %}<br><span class="muted sm">{{ '%.5f'|format(i.lat) }}, {{ '%.5f'|format(i.lng) }}</span></dd></div>
+    <div><dt>Incident type</dt><dd>{{ i.type }}</dd></div><div><dt>Severity</dt><dd>{{ risk_pill(i.risk) }}</dd></div>
+    <div><dt>Alarm level</dt><dd>{{ i.alarm_level }}</dd></div><div><dt>Status</dt><dd>{{ status_pill(i.status) }}</dd></div>
+    <div><dt>Cause</dt><dd>{{ i.cause }}</dd></div>
+    <div><dt>Casualties</dt><dd>{{ i.injured }} injured &bull; {{ i.fatalities }} fatalities</dd></div>
+    <div><dt>Estimated damage</dt><dd>&#8369;{{ '{:,}'.format(i.damage_php) }}</dd></div>
+    <div><dt>Response time</dt><dd>{% if i.arrived_at %}{{ i.response_min|round|int }} min <span class="muted sm">(arrival &minus; alarm)</span>{% elif i.eta_min %}{{ i.eta_min }} min <span class="muted sm">(estimated travel time)</span>{% else %}&ndash;{% endif %}</dd></div>
+    <div class="full"><dt>Responding units</dt><dd>{{ i.responders or 'None assigned yet' }}{% if i.eta_min %} <span class="muted sm">&bull; ETA {{ i.eta_min }} min</span>{% endif %}</dd></div>
+    <div class="full"><dt>Notes</dt><dd>{{ i.notes }}</dd></div>
+    <div class="full"><dt>Pinned location</dt><dd><div id="miniMap" class="map" style="height:220px" role="img" aria-label="Map showing the incident location"></div></dd></div>
+  </dl>
+  <div class="toolbar mt">
+    <a class="btn" href="{{ url_for('incidents') }}">Back to reports</a><span class="push"></span>
+    {% if can('incident.edit') %}<a class="btn" href="{{ url_for('edit_incident', iid=i.id) }}">Edit report</a>{% endif %}
+    {% if can('incident.delete') %}<button class="btn btn-danger-outline" type="button" id="delBtn">Delete report</button>{% endif %}
+  </div>
+</section>
+
+<section class="card" aria-labelledby="respTitle">
+  <h2 class="card-title" id="respTitle">Response</h2>
+  {% if i.status != 'Open' %}
+    <h3 class="sub-title mt">Timeline</h3>
+    <ol class="timeline" style="margin-top:0">
+      {% for s in steps %}<li class="{{ '' if s.done else 'muted' }}">{{ '&#10003;'|safe if s.done else '&#9675;'|safe }} <b>{{ s.label }}</b> &nbsp;{{ s.when }}{% if s.note %} <small class="muted">&bull; {{ s.note }}</small>{% endif %}</li>{% endfor %}
+    </ol>
+  {% endif %}
+  {% if i.status == 'Open' %}
+    <p class="card-sub">Stations are ranked by estimated distance, then filtered by whether they have personnel and a fire truck available.</p>
+    {% if rec.recommended %}<div class="rec-banner"><b>Recommended:</b> {{ rec.recommended.name }} &bull; {{ rec.recommended.km }} km &bull; ETA {{ rec.recommended.eta }} min</div>
+    {% else %}<div class="rec-banner warn"><b>No station can respond right now.</b> Free up a unit or request mutual aid.</div>{% endif %}
+    <div class="table-scroll mt"><table class="table"><thead><tr><th>Station</th><th>Distance</th><th>ETA</th><th>Fire trucks free</th><th>Units free</th><th>Personnel</th><th>Status</th></tr></thead><tbody>
+    {% for s in rec.ranked %}<tr class="{{ 'rec-row' if rec.recommended and s.id == rec.recommended.id }}">
+      <td><b>{{ s.name }}</b>{% if rec.recommended and s.id == rec.recommended.id %} <span class="pill pill-low">Recommended</span>{% endif %}</td>
+      <td>{{ s.km }} km</td><td>{{ s.eta_label }}</td><td>{{ s.trucks_available }}/{{ s.trucks }}</td><td>{{ s.units_available }}/{{ s.units_total }}</td><td>{{ s.personnel }}</td>
+      <td>{% if s.eligible %}<span class="pill pill-status">{{ s.status }}</span>{% else %}<span class="warn-text">&#9888; {{ s.reason }}</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if can('incident.dispatch') %}
+    <form method="post" action="{{ url_for('dispatch_incident', iid=i.id) }}" id="dispatchForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h3 class="sub-title mt">Choose units to send</h3>
+      <p class="card-sub">Free units of the stations that can respond, nearest first. The recommended station's fire truck and ambulance are already ticked &ndash; add more units from any station if needed.</p>
+      {% for o in rec.options %}
+      <div class="mt-s"><b>{{ o.station.name }}</b> <span class="muted sm">&bull; {{ o.station.km }} km &bull; ETA {{ o.station.eta }} min</span>{% if o.station.id == rec.recommended.id %} <span class="pill pill-low">Recommended</span>{% endif %}
+        <div class="checks" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:8px">
+          {% for u in o.units %}<label><input type="checkbox" name="unit_id" value="{{ u.id }}" data-kind="{{ u.kind }}" {{ 'checked' if u.id in rec.preselected }}> {{ u.label }}</label>{% endfor %}
+        </div></div>
+      {% endfor %}
+      <div class="form-actions"><span class="muted sm" id="selInfo" aria-live="polite" style="margin-right:auto;align-self:center"></span>
+        <button class="btn btn-primary" type="submit" id="dispatchBtn" {{ 'disabled' if not rec.recommended }}>Dispatch selected units</button></div>
+    </form>
+    {% else %}<p class="card-sub mt">Your role can view this recommendation but can't dispatch units.</p>{% endif %}
+  {% elif i.status == 'Dispatched' %}
+    <h3 class="sub-title mt">Assigned units</h3>
+    <div class="table-scroll"><table class="table"><thead><tr><th>Unit</th><th>Station</th><th>Distance</th><th>ETA</th><th>Status</th></tr></thead><tbody>
+      {% for u in assigned %}<tr><td><b>{{ u.label }}</b></td><td>{{ u.station }}</td><td>{{ u.km }} km</td><td>{{ u.eta }} min</td><td>{{ status_pill(u.status) }}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">{{ i.responders or 'No units recorded.' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <p class="card-sub mt">Dispatched {{ i.dispatched_at.replace('T', ' ') if i.dispatched_at }} &bull; first arrival ETA {{ i.eta_min }} min</p>
+    {% if can('incident.dispatch') %}<div class="toolbar mt">
+      <form method="post" action="{{ url_for('incident_arrived', iid=i.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-primary" type="submit" {{ 'disabled' if i.arrived_at }}>Mark Arrived</button></form>
+      <form method="post" action="{{ url_for('incident_fire_out', iid=i.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-red" type="submit" {{ 'disabled' if not i.arrived_at }} title="{{ '' if i.arrived_at else 'Mark the units as arrived first' }}">Fire Out</button></form>
+      <span class="push"></span>
+      <form method="post" action="{{ url_for('incident_status', iid=i.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="status" value="Resolved"><button class="btn" type="submit">Mark as resolved</button></form>
+      <form method="post" action="{{ url_for('incident_status', iid=i.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="status" value="Open"><button class="btn" type="submit">Cancel dispatch</button></form></div>{% endif %}
+  {% else %}
+    <p class="mt"><b>Resolved.</b> {{ i.responders or '' }}</p>
+    {% if can('incident.dispatch') %}<form method="post" action="{{ url_for('incident_status', iid=i.id) }}" class="mt">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="status" value="Open"><button class="btn" type="submit">Reopen report</button></form>{% endif %}
+  {% endif %}
+</section></div>
+{% if can('incident.delete') %}<dialog id="delDlg" aria-labelledby="delTitle">
+  <form method="post" action="{{ url_for('delete_incident', iid=i.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><h3 id="delTitle">Delete {{ i.id }}?</h3>
+    <p class="muted">This report will be permanently removed and any units assigned to it return to their stations. If you only made a typing mistake, use <b>Edit report</b> instead.</p>
+    <div class="form-actions"><button class="btn" type="button" id="delCancel">Cancel</button><button class="btn btn-danger" type="submit">Delete</button></div></form></dialog>{% endif %}
+<script type="application/json" id="loc-data">{{ {"lat": i.lat, "lng": i.lng, "color": risk_colors[i.risk.split()[0]|lower], "label": i.id ~ " · Brgy. " ~ i.barangay} |tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Small read-only map with the pinned incident location
+const loc = JSON.parse(document.getElementById("loc-data").textContent);
+const mini = L.map("miniMap", { scrollWheelZoom: false }).setView([loc.lat, loc.lng], 15);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(mini);
+L.marker([loc.lat, loc.lng], { icon: L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 26],
+  html: `<div class="mk small"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 3 2 21h20z" fill="${loc.color}" stroke="#fff" stroke-width="1.5"/></svg></div>` }) })
+  .bindTooltip(loc.label).addTo(mini);
+
+// Dispatch form: show how many units are ticked; at least one fire truck is required
+const df = document.getElementById("dispatchForm");
+if (df) {
+  const boxes = [...df.querySelectorAll("input[name=unit_id]")], info = document.getElementById("selInfo"), btn = document.getElementById("dispatchBtn");
+  const update = () => {
+    const on = boxes.filter(x => x.checked), trucks = on.filter(x => x.dataset.kind === "Fire Truck").length;
+    info.textContent = on.length ? `${on.length} unit(s) selected • ${trucks} fire truck(s)` : "No units selected";
+    btn.disabled = !trucks;
+  };
+  boxes.forEach(x => x.addEventListener("change", update)); update();
+}
+</script>
+{% if can('incident.delete') %}<script>
+const dlg = document.getElementById("delDlg");
+document.getElementById("delBtn").onclick = () => dlg.showModal();
+document.getElementById("delCancel").onclick = () => dlg.close();
+</script>{% endif %}{% endblock %}

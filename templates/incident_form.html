@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% set page_title = "Incident Reports" %}{% set crumb = ("Incident Reports / Edit " ~ inc.id) if inc else "Incident Reports / New Report" %}
+{% block head %}<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+{% macro val(name, default='') %}{{ form.get(name, default) if form else (inc[name] if inc and name in inc else default) }}{% endmacro %}
+{{ page_header(("Edit " ~ inc.id) if inc else "New Report", "Correct any mistakes, then save your changes" if inc else "Record a new fire incident. Dispatch happens on the report page after you save.") }}
+<div class="page-body"><form class="card" method="post" id="rf">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% set cur_m = (form.get('municipality') if form else (inc.municipality if inc else munis[0])) %}
+  {% set cur_b = (form.get('barangay') if form else (inc.barangay if inc else '')) %}
+  <div class="form-grid">
+    <div class="field"><label for="municipality">Municipality</label><select class="input" id="municipality" name="municipality" required>{% for m in munis %}<option {{ 'selected' if m == cur_m }}>{{ m }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="barangay">Barangay</label><select class="input" id="barangay" name="barangay" required></select></div>
+    <div class="field full"><label for="address">Street / landmark</label><input class="input" id="address" name="address" maxlength="120" value="{{ val('address') }}" placeholder="e.g. 24 Rizal St., near the public market"></div>
+    <div class="field full"><label for="pickMap">Exact location</label>
+      <div id="pickMap" class="map" style="height:300px" role="application" aria-label="Click the map or drag the pin to set the incident location"></div>
+      <p class="card-sub" id="pinMsg" aria-live="polite">Click the map or drag the pin to the exact location.</p>
+      <input type="hidden" name="lat" id="lat" value="{{ val('lat') }}"><input type="hidden" name="lng" id="lng" value="{{ val('lng') }}"></div>
+    <div class="field"><label for="alarm_at">Time of alarm</label><input class="input" id="alarm_at" name="alarm_at" type="datetime-local" required max="{{ now }}"
+      value="{{ form.get('alarm_at') if form else (inc.alarm_at if inc else now) }}"></div>
+    <div class="field"><label for="alarm_level">Alarm level</label><select class="input" id="alarm_level" name="alarm_level" required>{% for a in alarm_levels %}<option {{ 'selected' if (form.get('alarm_level') if form else (inc.alarm_level if inc else alarm_levels[0])) == a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="type">Incident type</label><select class="input" id="type" name="type" required>{% for t in types %}<option {{ 'selected' if (form.get('type') if form else (inc.type if inc else '')) == t }}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="risk">Severity</label><select class="input" id="risk" name="risk" required>{% for r in risks %}<option {{ 'selected' if (form.get('risk') if form else (inc.risk if inc else 'Medium Risk')) == r }}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="cause">Cause</label><select class="input" id="cause" name="cause" required>{% for c in causes %}<option {{ 'selected' if (form.get('cause') if form else (inc.cause if inc else 'Under investigation')) == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="injured">Injured</label><input class="input" id="injured" name="injured" type="number" min="0" max="999" value="{{ val('injured', 0) }}"></div>
+    <div class="field"><label for="fatalities">Fatalities</label><input class="input" id="fatalities" name="fatalities" type="number" min="0" max="999" value="{{ val('fatalities', 0) }}"></div>
+    <div class="field full"><label for="damage_php">Estimated damage (PHP)</label><input class="input" id="damage_php" name="damage_php" type="number" min="0" step="1000" value="{{ val('damage_php', 0) }}"></div>
+    <div class="field full"><label for="notes">Notes</label><textarea class="input" id="notes" name="notes" rows="4" maxlength="1000" placeholder="What happened? Add key details.">{{ form.get('notes') if form else (inc.notes if inc and inc.notes != 'No additional notes.' else '') }}</textarea></div>
+  </div>
+  <div class="form-actions"><a class="btn" href="{{ url_for('incident_detail', iid=inc.id) if inc else url_for('incidents') }}">Cancel</a><button class="btn btn-primary" type="submit">{{ 'Save Changes' if inc else 'Save Report' }}</button></div>
+</form></div>
+<script type="application/json" id="brgy-data">{{ {"b": barangays, "cur": cur_b, "points": points, "bounds": bounds}|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const d = JSON.parse(document.getElementById("brgy-data").textContent), m = document.getElementById("municipality"), b = document.getElementById("barangay");
+const latIn = document.getElementById("lat"), lngIn = document.getElementById("lng"), pinMsg = document.getElementById("pinMsg");
+function fill(sel) { b.innerHTML = ""; (d.b[m.value] || []).forEach(n => { const o = document.createElement("option"); o.textContent = n; if (n === sel) o.selected = true; b.appendChild(o); }); }
+m.addEventListener("change", () => { fill(); movePinToBarangay(); });
+b.addEventListener("change", movePinToBarangay);
+fill(d.cur);
+
+// Location picker: click the map or drag the pin. The pin starts at the saved point, or at the barangay.
+const B = d.bounds, inside = (la, ln) => la >= B.south && la <= B.north && ln >= B.west && ln <= B.east;
+const brgyPoint = () => (d.points[m.value] || {})[b.value];
+const start = latIn.value && lngIn.value ? [+latIn.value, +lngIn.value] : brgyPoint();
+const map = L.map("pickMap", { scrollWheelZoom: false }).setView(start, 15);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+const pinIcon = L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 26],
+  html: '<div class="mk small"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 3 2 21h20z" fill="#B94352" stroke="#fff" stroke-width="1.5"/></svg></div>' });
+const pin = L.marker(start, { draggable: true, icon: pinIcon, keyboard: true, title: "Incident location" }).addTo(map);
+function setPin(ll, pan) {
+  if (!inside(ll.lat, ll.lng)) { pinMsg.textContent = "That point is outside Camarines Sur. Choose a point inside the province."; pin.setLatLng([+latIn.value || start[0], +lngIn.value || start[1]]); return; }
+  pin.setLatLng(ll); if (pan) map.panTo(ll);
+  latIn.value = ll.lat.toFixed(6); lngIn.value = ll.lng.toFixed(6);
+  pinMsg.textContent = `Pinned at ${latIn.value}, ${lngIn.value}. Click the map or drag the pin to change it.`;
+}
+function movePinToBarangay() { const p = brgyPoint(); if (p) { setPin(L.latLng(p[0], p[1]), false); map.setView(p, 15); } }
+map.on("click", e => setPin(e.latlng, false));
+pin.on("dragend", () => setPin(pin.getLatLng(), true));
+setPin(L.latLng(start[0], start[1]), false);
+</script>{% endblock %}

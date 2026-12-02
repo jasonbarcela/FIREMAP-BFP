@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% set page_title = title %}
+{% block shell %}
+<main class="error-page"><div class="card error-card">
+  <img src="{{ url_for('static', filename='img/seal.png') }}" alt="BFP seal">
+  <div class="error-code">{{ code }}</div><h1>{{ title }}</h1><p>{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('dashboard') if user else url_for('login') }}">{{ 'Back to dashboard' if user else 'Go to login' }}</a>
+</div></main>
+{% endblock %}

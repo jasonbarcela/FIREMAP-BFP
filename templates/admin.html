@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, kpi_card %}
+{% set page_title = "Settings" %}{% set crumb = "Admin Page" %}
+{% block content %}
+{{ page_header("Administration", "Manage accounts and monitor provincial operations") }}
+<div class="page-body">{% include "partials/settings_tabs.html" %}
+  <section class="kpi-grid">
+    {{ kpi_card("Active Users", active, "Across all stations") }}{{ kpi_card("Active Sessions", 9, "Currently signed in") }}
+    {{ kpi_card("Pending Invites", invites, "Awaiting acceptance") }}
+    <div class="card kpi"><div class="label">System Status</div><div class="value"><span class="pill pill-status" style="font-size:12px">Operational</span></div><div class="note">All services available</div></div>
+  </section>
+  <div class="grid-admin">
+    <section class="card"><h2 class="card-title">Account Management</h2><p class="card-sub">Pending invitations and locked accounts</p>
+      <div class="table-scroll mt"><table class="table"><thead><tr><th>Name / email</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {% for u in attention %}<tr><td><b>{{ u.name }}</b><div class="muted sm">{{ u.email }}</div></td><td><span class="pill pill-status">{{ u.status }}</span></td>
+        <td class="acts"><button class="btn" data-act="reset" data-id="{{ u.id }}" {{ 'disabled' if u.status == 'Invited' }}>Reset Password</button>
+          <button class="btn" data-act="unlock" data-id="{{ u.id }}" {{ 'disabled' if u.status != 'Locked' }}>Unlock</button>
+          <button class="btn" data-act="suspend" data-id="{{ u.id }}">Suspend</button></td></tr>
+      {% else %}<tr><td colspan="3" class="empty">No accounts need attention.</td></tr>{% endfor %}
+      </tbody></table></div><p class="card-sub mt">{{ attention|length }} accounts require attention</p></section>
+    <section class="card"><h2 class="card-title">Recent Admin Activity</h2><p class="card-sub">{{ activity_date }} • Latest {{ activity|length }} entries</p>
+      <ul class="timeline">{% for a in activity %}<li><small class="muted">{{ a.time }} · {{ a.who }}</small><div>{{ a.text }}</div></li>{% endfor %}</ul>
+      <a class="btn btn-block mt" href="{{ url_for('user_roles') }}">Manage users &rarr;</a></section>
+  </div>
+</div>
+<div class="toast toast-error" id="err" hidden></div>
+<dialog id="linkDlg"><h3>Password reset link</h3><p class="muted">Demo mode: no email server is connected, so copy this link and give it to the user. It works for 30 minutes.</p>
+  <input class="input" id="linkBox" readonly><div class="form-actions"><button class="btn" type="button" id="copyBtn">Copy link</button><button class="btn btn-primary" type="button" id="closeLink">Done</button></div></dialog>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", async () => {
+  b.disabled = true; const r = await fetch(`/api/users/${b.dataset.id}/action`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content }, body: JSON.stringify({ action: b.dataset.act }) });
+  if (r.ok) { const j = await r.json(); if (j.link) { document.getElementById("linkBox").value = location.origin + j.link; document.getElementById("linkDlg").showModal(); } else location.reload(); } else { const e = document.getElementById("err"); e.textContent = "That action isn't allowed for this account."; e.hidden = false; b.disabled = false; } }));
+document.getElementById("closeLink")?.addEventListener("click", () => location.reload());
+document.getElementById("copyBtn")?.addEventListener("click", async e => { const v = document.getElementById("linkBox"); v.select(); try { await navigator.clipboard.writeText(v.value); e.target.textContent = "Copied"; } catch { document.execCommand("copy"); e.target.textContent = "Copied"; } });
+</script>{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, risk_pill %}
+{% set page_title = "Map View" %}
+{% block head %}<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+{{ page_header("Map View", "Incident locations, risk zones and nearby response resources") }}
+<div class="page-body map-grid">
+  <section class="card"><h2 class="card-title">Map View</h2>
+    <div class="search-wrap mt"><input class="input" id="search" type="search" placeholder="Search location, barangay, or address..." aria-label="Search location" autocomplete="off">
+      <ul class="search-results" id="results" role="listbox" hidden></ul></div>
+    <p class="card-sub" id="searchMsg" aria-live="polite"></p>
+    <div id="map" class="map mt" role="application" aria-label="Incident map"></div></section>
+  <aside class="side">
+    <section class="card"><h2 class="card-title">Layers</h2>
+      <div class="checks" id="layers">
+        <label><input type="checkbox" data-layer="incidents" checked> Fire Incidents</label>
+        <label><input type="checkbox" data-layer="zones" checked> Risk Zones</label>
+        <label><input type="checkbox" data-layer="stations" checked> Fire Stations</label>
+        <label><input type="checkbox" data-layer="resources" checked> Emergency Resources</label>
+        <label class="more" hidden><input type="checkbox" data-layer="hydrants" checked> Hydrants</label>
+      </div>
+      <button class="btn btn-block mt" id="moreBtn" type="button">More layers &#8964;</button>
+      <button class="btn btn-block mt-s" id="resetBtn" type="button">Reset layers</button></section>
+    <section class="card"><h2 class="card-title" style="font-size:15px">Selected Area</h2>
+      <h3 class="area-name" id="aName"></h3><div id="aRisk"></div>
+      <p class="mt" id="aCount"></p><p class="card-sub mt">Nearest station</p><p><b id="aStation"></b></p><p class="muted" id="aEta"></p></section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const areas = {{ areas|tojson }}, stations = {{ stations|tojson }}, hydrants = {{ hydrants|tojson }}, pins = {{ pins|tojson }};
+const START = { center: [13.55, 123.32], zoom: 10 };
+const map = L.map("map", { scrollWheelZoom: true, minZoom: 6, worldCopyJump: true }).setView(START.center, START.zoom);
+const tileOpts = { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",   // OpenStreetMap's tile servers require a referrer
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' };
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", tileOpts).addTo(map);
+const G = { incidents: L.layerGroup(), zones: L.layerGroup(), stations: L.layerGroup(), resources: L.layerGroup(), hydrants: L.layerGroup() };
+const icon = (cls, html) => L.divIcon({ className: "", html: `<div class="mk ${cls}">${html}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] });
+const $ = id => document.getElementById(id);
+function select(a) {
+  $("aName").textContent = a.name; $("aRisk").innerHTML = `<span class="pill pill-${a.risk.split(" ")[0].toLowerCase()}">${a.risk}</span>`;
+  $("aCount").textContent = `${a.last30} incidents • last 30 days`; $("aStation").textContent = a.station;
+  $("aEta").textContent = a.eta === "Unavailable" ? `${a.km} km • ETA unavailable` : `${a.km} km • ETA ${a.eta}`; }
+areas.forEach(a => {
+  const ll = [a.lat, a.lng];
+  L.circle(ll, { radius: 4500, color: a.color, weight: 1, fillColor: a.color, fillOpacity: .25 }).on("click", () => select(a)).addTo(G.zones);
+  L.marker([a.lat + .018, a.lng], { icon: icon("tri", `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3 2 21h20z" fill="${a.color}" stroke="#fff" stroke-width="1.5"/><path d="M12 10v5M12 17.5v.5" stroke="#fff" stroke-width="2"/></svg>`) })
+    .bindTooltip(`${a.name} • ${a.risk}`, { permanent: true, direction: "right", className: "map-tip", offset: [10, 0] }).on("click", () => select(a)).addTo(G.incidents);
+  L.marker([a.lat - .016, a.lng - .02], { icon: icon("res", "R") }).bindTooltip(`${a.name} emergency resources`).addTo(G.resources);
+});
+pins.forEach(p => {   // one marker per open or dispatched report, so new reports appear on the map
+  const m = L.marker([p.lat, p.lng], { icon: icon("tri small", `<svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 3 2 21h20z" fill="${p.color}" stroke="#fff" stroke-width="1.5"/></svg>`) }).addTo(G.incidents);
+  const box = document.createElement("div"), b = document.createElement("b"); b.textContent = p.id; box.appendChild(b);
+  box.appendChild(document.createTextNode(` · ${p.type}`)); box.appendChild(document.createElement("br"));
+  box.appendChild(document.createTextNode(`Brgy. ${p.barangay}, ${p.municipality} · ${p.status}`)); box.appendChild(document.createElement("br"));
+  const a = document.createElement("a"); a.href = `/incidents/${p.id}`; a.textContent = "View report"; box.appendChild(a); m.bindPopup(box);
+});
+stations.forEach(s => L.marker([s.lat, s.lng], { icon: icon("stn", "S") }).bindTooltip(`${s.name} • ${s.status}`)
+  .on("click", () => select(areas.find(a => a.name === s.municipality))).addTo(G.stations));
+hydrants.forEach(h => L.marker(h, { icon: icon("hyd", "") }).bindTooltip("Hydrant").addTo(G.hydrants));
+Object.entries(G).forEach(([k, g]) => { if (k !== "hydrants") g.addTo(map); });
+const legend = L.control({ position: "bottomleft" });
+legend.onAdd = () => { const d = L.DomUtil.create("div", "map-legend"); d.innerHTML = "&#9651; Incident &nbsp; &#9632; Station &nbsp; &#9671; Hydrant<br><small>Risk labels appear beside incidents.</small>"; return d; };
+legend.addTo(map); select(areas[0]);
+const boxes = [...document.querySelectorAll("[data-layer]")];
+const sync = b => b.checked ? G[b.dataset.layer].addTo(map) : map.removeLayer(G[b.dataset.layer]);
+boxes.forEach(b => b.addEventListener("change", () => sync(b)));
+$("moreBtn").addEventListener("click", () => { const m = document.querySelector(".more"); m.hidden = !m.hidden; if (m.hidden) { m.querySelector("input").checked = false; sync(m.querySelector("input")); } else sync(m.querySelector("input")); });
+$("resetBtn").addEventListener("click", () => { boxes.forEach(b => { b.checked = b.dataset.layer !== "hydrants"; sync(b); }); document.querySelector(".more").hidden = true; map.setView(START.center, START.zoom); pin.clearLayers(); $("search").value = ""; box.hidden = true; msg.textContent = HINT; });
+const pin = L.layerGroup().addTo(map), box = $("results"), msg = $("searchMsg");
+const HINT = "Drag to move, scroll to zoom. Type a place and press Enter to search.";
+msg.textContent = HINT;
+const km = (a, b) => { const r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+function goTo(lat, lng, name, zoom) {
+  pin.clearLayers(); box.hidden = true;
+  L.marker([lat, lng]).bindPopup(name).addTo(pin).openPopup(); map.flyTo([lat, lng], zoom || 15);
+  const near = areas.reduce((m, a) => km([lat, lng], [a.lat, a.lng]) < km([lat, lng], [m.lat, m.lng]) ? a : m); select(near);
+  msg.textContent = `Showing ${name.split(",")[0]} • nearest monitored area: ${near.name}`;
+}
+function showResults(items) {
+  box.innerHTML = ""; items.forEach(it => { const li = document.createElement("li"); li.setAttribute("role", "option"); li.tabIndex = 0; li.textContent = it.name;
+    const go = () => { $("search").value = it.name.split(",")[0]; goTo(it.lat, it.lng, it.name, it.zoom); };
+    li.addEventListener("click", go); li.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); box.appendChild(li); });
+  box.hidden = !items.length;
+}
+async function runSearch() {
+  const q = $("search").value.trim(); pin.clearLayers();
+  if (!q) { box.hidden = true; msg.textContent = HINT; return; }
+  const local = areas.filter(a => (a.name + " " + a.station).toLowerCase().includes(q.toLowerCase()))
+    .map(a => ({ name: `${a.name} (monitored area)`, lat: a.lat, lng: a.lng, zoom: 12 }));
+  msg.textContent = "Searching...";
+  try {
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ph&viewbox=122.6,14.2,124.0,13.2&q=" + encodeURIComponent(q);
+    const res = await fetch(url, { referrerPolicy: "strict-origin-when-cross-origin" }); if (!res.ok) throw new Error(res.status);
+    const found = (await res.json()).map(r => ({ name: r.display_name, lat: +r.lat, lng: +r.lon }));
+    const all = [...local, ...found]; showResults(all);
+    msg.textContent = all.length ? `${all.length} result(s). Choose one to move the map.` : "No matching location found. Try a barangay, town or street name.";
+  } catch (e) {
+    showResults(local); msg.textContent = local.length ? "Showing monitored areas only (online search unavailable)." : "Couldn't search right now. Check your internet connection.";
+  }
+}
+$("search").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } if (e.key === "Escape") box.hidden = true; });
+$("search").addEventListener("input", e => { if (!e.target.value.trim()) { box.hidden = true; pin.clearLayers(); msg.textContent = HINT; } });
+document.addEventListener("click", e => { if (!e.target.closest(".search-wrap")) box.hidden = true; });
+</script>{% endblock %}

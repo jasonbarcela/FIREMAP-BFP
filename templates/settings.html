@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% set page_title = "Settings" %}
+{% block content %}
+{{ page_header("System Settings", "Manage your official profile and contact details") }}
+<div class="page-body">{% include "partials/settings_tabs.html" %}
+<form class="card" method="post" id="pf" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2 class="card-title">Profile</h2><p class="card-sub">Your official contact details are used for operational alerts.</p>
+  <div class="profile-id"><span class="avatar lg" style="width:56px;height:56px;font-size:18px">{{ user.initials }}</span>
+    <div><b>{{ user.name }}</b><div class="muted">{{ user.role }} • {{ user.station }}</div></div></div>
+  <div class="form-grid">
+    {% for key, label in [('full_name','Full Name'),('position','Rank/Position'),('station','Station'),('email','Official Email')] %}
+    <div class="field"><label for="{{ key }}">{{ label }}</label><input class="input {{ 'bad' if errors[key] }}" id="{{ key }}" name="{{ key }}" value="{{ p[key] }}" {{ 'type=email' if key == 'email' }}><small class="err" data-for="{{ key }}">{{ errors[key] }}</small></div>{% endfor %}
+    <div class="field"><label for="phone">Contact Number</label><input class="input {{ 'bad' if errors.phone }}" id="phone" name="phone" value="{{ p.phone }}" inputmode="tel"><small class="err" data-for="phone">{{ errors.phone }}</small>
+      <small class="muted">09XX XXX XXXX • Spaces and +63 are accepted.</small></div>
+    <div class="info-box"><b>Official use only</b><p>Keep your mobile number current so the operations center can reach you during an emergency.</p></div>
+  </div>
+  <div class="form-actions"><a class="btn" href="{{ url_for('settings') }}">Cancel</a><button class="btn btn-primary" type="submit">Save Changes</button></div>
+</form>
+<form class="card" method="post" action="{{ url_for('change_password') }}" id="pwf" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2 class="card-title">Change password</h2><p class="card-sub">Use at least 8 characters with an uppercase letter, a lowercase letter and a number.</p>
+  {% if pw_error %}<div class="form-error mt" role="alert">{{ pw_error }}</div>{% endif %}
+  <div class="form-grid">
+    <div class="field"><label for="current">Current password</label><input class="input" id="current" name="current" type="password" autocomplete="current-password" required></div>
+    <div></div>
+    <div class="field"><label for="new">New password</label><input class="input" id="new" name="new" type="password" autocomplete="new-password" required></div>
+    <div class="field"><label for="confirm">Confirm new password</label><input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" required></div>
+  </div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Update password</button></div>
+</form></div>
+{% endblock %}
+{% block scripts %}<script>
+const f = document.getElementById("pf"), phone = document.getElementById("phone");
+const ok = v => /^(\+63|0)9\d{9}$/.test(v.replace(/[\s-]/g, ""));
+function show(id, msg) { f.querySelector(`[data-for=${id}]`).textContent = msg; document.getElementById(id).classList.toggle("bad", !!msg); }
+phone.addEventListener("blur", () => show("phone", ok(phone.value) ? "" : "Use a PH mobile number: 09XX XXX XXXX or +63 9XX XXX XXXX."));
+f.addEventListener("submit", e => { let bad = false;
+  ["full_name", "position", "station"].forEach(k => { const e1 = !f[k].value.trim(); show(k, e1 ? "This field is required." : ""); bad ||= e1; });
+  const em = !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value); show("email", em ? "Enter a valid email address." : ""); bad ||= em;
+  const ph = !ok(phone.value); show("phone", ph ? "Use a PH mobile number: 09XX XXX XXXX or +63 9XX XXX XXXX." : ""); bad ||= ph;
+  if (bad) e.preventDefault(); });
+</script>{% endblock %}

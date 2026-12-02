@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% set page_title = "Settings" %}{% set crumb = "User Roles" %}
+{% block content %}
+{{ page_header("User Roles", "Manage access across Camarines Sur stations") }}
+<div class="page-body">{% include "partials/settings_tabs.html" %}
+<section class="card">
+  <h2 class="card-title">Users &amp; Roles</h2><p class="card-sub" id="counts"></p>
+  <div class="toolbar mt"><input class="input grow" id="uq" type="search" placeholder="Search by name or official email" aria-label="Search users"><button class="btn btn-primary" id="addBtn" type="button">+ Add User</button></div>
+  <div class="table-scroll mt"><table class="table table-lg"><thead><tr><th>Name</th><th>Role</th><th>Station</th><th>Status</th><th>Actions</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="pager"><span class="muted" id="showing"></span><nav class="pager-btns"><button class="btn" id="prev">Previous</button><span class="btn btn-primary" id="pg">1</span><button class="btn" id="next">Next</button></nav></div>
+</section></div>
+<dialog id="dlg"><form id="af" method="dialog"><h3>Add user</h3>
+  <div class="field"><label for="an">Full name</label><input class="input" id="an" required></div>
+  <div class="field"><label for="ae">Official email</label><input class="input" id="ae" type="email" placeholder="name@bfp.gov.ph" required></div>
+  <div class="field"><label for="ar">Role</label><select class="input" id="ar">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="as">Station</label><select class="input" id="as">{% for s in stations %}<option>{{ s }}</option>{% endfor %}</select></div>
+  <p class="err" id="aerr"></p><div class="form-actions"><button class="btn" type="button" id="acancel">Cancel</button><button class="btn btn-primary" type="submit">Send invite</button></div></form></dialog>
+{% endblock %}
+{% block scripts %}<script>
+let users = {{ users|tojson }}; const ME = {{ me_id }}; const ROLES = {{ roles|tojson }}, per = 8; let page = 1, q = "";
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ini = n => n.split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase();
+const api = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content }, body: JSON.stringify(body || {}) }).then(r => r.json().then(j => ({ ok: r.ok, j })));
+function render() {
+  const f = users.filter(u => (u.name + " " + u.email).toLowerCase().includes(q)), pages = Math.max(1, Math.ceil(f.length / per)); page = Math.min(page, pages);
+  const rows = f.slice((page - 1) * per, page * per), c = s => users.filter(u => u.status === s).length;
+  $("counts").textContent = `${c("Active")} active users • ${c("Suspended")} suspended • ${c("Invited")} pending invites`;
+  $("tb").innerHTML = rows.map(u => `<tr><td><span class="who"><span class="avatar">${ini(u.name)}</span>${esc(u.name)}</span></td>
+    <td><select class="role-select" data-id="${u.id}" ${u.id === ME ? "disabled title=\"You can't change your own role\"" : ""} aria-label="Role for ${esc(u.name)}">${ROLES.map(r => `<option ${r === u.role ? "selected" : ""}>${r}</option>`).join("")}</select></td>
+    <td>${esc(u.station)}</td><td><span class="pill pill-status">${u.status}</span></td>
+    <td class="rel"><button class="btn dots" ${u.id === ME ? "disabled" : ""} data-menu-id="${u.id}" aria-label="Actions for ${esc(u.name)}">•••</button>
+      <div class="menu" id="m${u.id}" hidden><button data-act="${u.status === "Suspended" ? "reactivate" : "suspend"}" data-id="${u.id}">${u.status === "Suspended" ? "Reactivate" : "Suspend"}</button><button data-act="remove" data-id="${u.id}">Remove</button></div></td></tr>`).join("") || `<tr><td colspan="5" class="empty">No users found.</td></tr>`;
+  const a = f.length ? (page - 1) * per + 1 : 0; $("showing").textContent = `Showing ${a}-${a ? a + rows.length - 1 : 0} of ${f.length} users`;
+  $("pg").textContent = page; $("prev").disabled = page <= 1; $("next").disabled = page >= pages;
+}
+$("uq").oninput = e => { q = e.target.value.trim().toLowerCase(); page = 1; render(); };
+$("prev").onclick = () => { page--; render(); }; $("next").onclick = () => { page++; render(); };
+$("tb").addEventListener("change", async e => { if (!e.target.matches(".role-select")) return;
+  const r = await api(`/api/users/${e.target.dataset.id}/role`, { role: e.target.value }); if (r.ok) users.find(u => u.id == r.j.id).role = r.j.role; });
+$("tb").addEventListener("click", async e => { const t = e.target;
+  if (t.matches("[data-menu-id]")) { const m = $("m" + t.dataset.menuId), was = m.hidden; document.querySelectorAll(".menu").forEach(x => x.hidden = true); m.hidden = !was; return; }
+  if (t.matches("[data-act]")) { const id = +t.dataset.id, u = users.find(x => x.id === id);
+    if (t.dataset.act === "remove" && !confirm(`Remove ${u.name}?`)) return;
+    const r = await api(`/api/users/${id}/action`, { action: t.dataset.act });
+    if (r.ok) { if (t.dataset.act === "remove") users = users.filter(x => x.id !== id); else u.status = r.j.status; render(); } } });
+document.addEventListener("click", e => { if (!e.target.closest(".rel")) document.querySelectorAll(".menu").forEach(x => x.hidden = true); });
+$("addBtn").onclick = () => { $("af").reset(); $("aerr").textContent = ""; $("dlg").showModal(); }; $("acancel").onclick = () => $("dlg").close();
+$("af").addEventListener("submit", async e => { e.preventDefault();
+  const r = await api("/api/users", { name: $("an").value, email: $("ae").value, role: $("ar").value, station: $("as").value });
+  if (!r.ok) { $("aerr").textContent = r.j.error; return; } users.push(r.j); $("dlg").close(); q = ""; $("uq").value = ""; page = Math.ceil(users.length / per); render(); });
+render();
+</script>{% endblock %}

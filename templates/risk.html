@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% set page_title = "Risk Assessment" %}
+{% block content %}
+{{ page_header("Risk Assessment", "Review incident trends and build a non-official consolidated planning report. Export creates a local demonstration file and is not submitted to BFP.") }}
+<div class="page-body">
+  <div class="tabs" role="tablist" style="margin-top:0">
+    <a class="tab {{ 'active' if tab == 'reports' }}" role="tab" href="{{ url_for('risk_assessment') }}">Consolidated reports and export</a>
+    <a class="tab {{ 'active' if tab == 'overview' }}" role="tab" href="{{ url_for('risk_assessment', tab='overview') }}">Risk overview</a>
+  </div>
+  {% if tab == 'reports' %}{% include "partials/risk_reports.html" %}{% else %}{% include "partials/risk_overview.html" %}{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{% if tab == 'reports' %}<script src="{{ url_for('static', filename='js/risk-report.js') }}"></script>
+{% else %}{% include "partials/risk_overview_scripts.html" %}{% endif %}
+{% endblock %}

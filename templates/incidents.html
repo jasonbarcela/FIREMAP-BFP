@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, risk_pill, status_pill %}
+{% set page_title = "Incident Reports" %}
+{% block content %}
+{% macro th(col, label) -%}
+  <th><a class="th-link" href="{{ qurl(sort=col, dir=('asc' if sort == col and dir == 'desc' else 'desc'), page=1) }}">{{ label }} <span class="sort">{{ ('↓' if dir == 'desc' else '↑') if sort == col else '⇅' }}</span></a></th>
+{%- endmacro %}
+{{ page_header("Incident Reports", total ~ " total incidents • " ~ summary.open_reports ~ " open reports") }}
+<div class="page-body"><section class="card">
+  <h2 class="card-title">Incident Reports</h2>
+  <p class="card-sub">Latest {{ rows|length }} records • {{ total }} total incidents • {{ summary.open_reports }} open reports</p>
+  <form id="filterForm" method="get" class="mt">
+    <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+    <div class="toolbar">
+      <input class="input grow" id="q" type="search" name="q" value="{{ q }}" placeholder="Search incident, municipality, or type" aria-label="Search incidents">
+      <select class="input sel" name="range" aria-label="Date range">{% for r in ranges %}<option value="{{ r.key }}" {{ 'selected' if r.key == rng }}>{{ r.label }}</option>{% endfor %}</select>
+      <button type="button" class="btn" id="filtersBtn" aria-expanded="{{ 'true' if sev or stat else 'false' }}">Filters &#8964;</button>
+      <a class="btn" href="{{ url_for('export_incidents', q=q, range=rng, severity=sev, status=stat, sort=sort, dir=dir) }}" title="Download the rows that match your filters">Export CSV</a>
+      {% if can('incident.create') %}<a class="btn btn-primary" href="{{ url_for('new_incident') }}">+ New Report</a>{% endif %}
+    </div>
+    <div class="filters-panel" id="filtersPanel" {{ '' if sev or stat else 'hidden' }}>
+      <label>Severity <select class="input sel" name="severity"><option value="">All</option>{% for r in risks %}<option {{ 'selected' if r == sev }}>{{ r }}</option>{% endfor %}</select></label>
+      <label>Status <select class="input sel" name="status"><option value="">All</option>{% for s in statuses %}<option {{ 'selected' if s == stat }}>{{ s }}</option>{% endfor %}</select></label>
+      <a class="btn" href="{{ url_for('incidents') }}">Clear all</a>
+    </div>
+  </form>
+  <div class="table-scroll mt"><table class="table table-lg">
+    <thead><tr>{{ th('id','ID') }}{{ th('dt','Date & time') }}{{ th('municipality','Municipality') }}{{ th('risk','Severity') }}{{ th('status','Status') }}<th>Actions</th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr><td><b>{{ r.id }}</b></td><td>{{ r.when }}</td><td>{{ r.municipality }}</td><td>{{ risk_pill(r.risk) }}</td><td>{{ status_pill(r.status) }}</td>
+      <td><a class="btn btn-view" href="{{ url_for('incident_detail', iid=r.id) }}">View</a></td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No incidents match your search or filters.</td></tr>{% endfor %}
+    </tbody></table></div>
+  <div class="pager">
+    <span class="muted">Showing {{ start + 1 if count else 0 }}-{{ start + rows|length }} of {{ count }}</span>
+    <nav class="pager-btns" aria-label="Pagination">
+      {% if page > 1 %}<a class="btn" href="{{ qurl(page=page-1) }}">Previous</a>{% else %}<span class="btn" aria-disabled="true" style="color:#AAB2C0">Previous</span>{% endif %}
+      {% for n in window %}<a class="btn {{ 'btn-primary' if n == page }}" href="{{ qurl(page=n) }}" {{ 'aria-current=page' if n == page }}>{{ n }}</a>{% endfor %}
+      {% if page < pages %}<a class="btn" href="{{ qurl(page=page+1) }}">Next</a>{% else %}<span class="btn" aria-disabled="true" style="color:#AAB2C0">Next</span>{% endif %}
+    </nav>
+  </div>
+</section></div>
+{% endblock %}
+{% block scripts %}<script>
+const f = document.getElementById("filterForm"), q = document.getElementById("q"); let t;
+q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => f.submit(), 450); });
+f.querySelectorAll("select").forEach(s => s.addEventListener("change", () => f.submit()));
+document.getElementById("filtersBtn").addEventListener("click", e => {
+  const p = document.getElementById("filtersPanel"); p.hidden = !p.hidden; e.currentTarget.setAttribute("aria-expanded", !p.hidden); });
+q.setSelectionRange(q.value.length, q.value.length); if (q.value) q.focus();
+</script>{% endblock %}

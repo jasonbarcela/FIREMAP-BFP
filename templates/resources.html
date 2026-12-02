@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, status_pill %}
+{% set page_title = "Emergency Resources" %}
+{% block content %}
+{% set manage = can('resources.manage') %}
+{{ page_header("Emergency Resources", avail ~ "/" ~ total ~ " resources available • Nearest station first") }}
+<div class="page-body"><section class="card">
+  <h2 class="card-title">Station Resources</h2><p class="card-sub">Provincial inventory: {{ avail }}/{{ total }} resources available (units with a crew on duty and not deployed) &bull; {{ deployed }} deployed</p>
+  <div class="tabs" role="tablist">
+    <button class="tab active" role="tab" data-tab="stations">Fire Stations</button>
+    <button class="tab" role="tab" data-tab="equipment">Equipment</button>
+    <button class="tab" role="tab" data-tab="personnel">Personnel</button></div>
+  <div class="toolbar mt">
+    {% if ref %}<form method="get" class="inline-form"><input type="hidden" name="tab" class="tab-field" value=""><select class="input sel" name="incident" aria-label="Measure distance from this incident" onchange="this.form.submit()">
+      {% for c in choices %}<option value="{{ c.id }}" {{ 'selected' if c.id == ref.id }}>From {{ c.id }} · {{ c.municipality }} · {{ c.status }}</option>{% endfor %}</select></form>{% endif %}
+    <select class="input sel" id="muni" aria-label="Municipality"><option value="">All municipalities</option>{% for m in munis %}<option>{{ m }}</option>{% endfor %}</select>
+    <input class="input grow" id="sq" type="search" placeholder="Search station..." aria-label="Search station">
+    <button class="btn btn-plain" id="sortBtn" type="button">Sort: nearest first <span id="arrow">&darr;</span></button></div>
+  {% if manage %}<p class="card-sub mt">You can mark units out of service (Equipment tab) and change personnel on duty (Personnel tab). Recommendations and dashboard counts update right away.</p>{% endif %}
+  {% for tab in ['stations', 'equipment', 'personnel'] %}
+  <div class="slist" data-panel="{{ tab }}" {{ 'hidden' if tab != 'stations' }}>
+    {% for s in stations %}
+    <div class="srow {{ 'warn' if s.status == 'Out of service' }}" data-muni="{{ s.municipality }}" data-name="{{ s.name|lower }}" data-km="{{ s.km }}">
+      <div><b>{{ s.name }}</b>{% if ref %}<div class="muted sm">{{ s.km }} km from {{ ref.id }}</div>{% endif %}
+        <div class="muted sm">{% if tab == 'personnel' %}Personnel {{ s.personnel }}{% elif tab == 'equipment' %}Units free {{ s.units_available }}/{{ s.units_total }} &bull; {{ s.units_deployed }} deployed &bull; {{ s.units_out }} out of service{% else %}Fire Trucks {{ s.trucks }} • Ambulance {{ s.ambulances }} • Personnel {{ s.personnel }} • Units free {{ s.units_available }}/{{ s.units_total }}{% endif %}</div></div>
+      <div>{{ status_pill(s.status) }}{% if s.personnel == 0 %}<div class="warn-text">&#9888; 0 personnel — not deployable</div>{% elif s.trucks_available == 0 %}<div class="warn-text">&#9888; No fire truck available</div>{% endif %}</div>
+      <b class="eta">ETA {{ s.eta_label }}</b>
+      <button class="btn" type="button" data-detail="{{ loop.index0 }}">View Details</button>
+      {% if tab == 'equipment' %}
+      <div class="full table-scroll"><table class="table"><thead><tr><th>Unit</th><th>Type</th><th>Status</th><th>Assigned to</th>{% if manage %}<th>Action</th>{% endif %}</tr></thead><tbody>
+        {% for u in s.units %}<tr><td><b>{{ u.label }}</b></td><td>{{ u.kind }}</td><td>{{ status_pill(u.status) }}</td>
+          <td>{% if u.incident %}<a class="link-strong" href="{{ url_for('incident_detail', iid=u.incident) }}">{{ u.incident }}</a>{% else %}<span class="muted">&ndash;</span>{% endif %}</td>
+          {% if manage %}<td>{% if u.status == 'Deployed' %}<span class="muted sm">Returns when {{ u.incident }} is resolved</span>{% else %}
+            <form method="post" action="{{ url_for('unit_status', uid=u.id) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tab" value="equipment">
+              {% if ref %}<input type="hidden" name="incident" value="{{ ref.id }}">{% endif %}
+              {% if u.status == 'Available' %}<input type="hidden" name="status" value="Out of service"><button class="btn btn-danger-outline" type="submit" style="padding:6px 12px;font-size:12px">Mark out of service</button>
+              {% else %}<input type="hidden" name="status" value="Available"><button class="btn" type="submit" style="padding:6px 12px;font-size:12px">Mark available</button>{% endif %}
+            </form>{% endif %}</td>{% endif %}</tr>{% endfor %}
+      </tbody></table></div>
+      {% elif tab == 'personnel' and manage %}
+      <form method="post" action="{{ url_for('station_personnel', sid=s.id) }}" class="full toolbar">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tab" value="personnel">
+        {% if ref %}<input type="hidden" name="incident" value="{{ ref.id }}">{% endif %}
+        <label for="pers{{ s.id }}" class="sm"><b>Personnel on duty</b></label>
+        <input class="input" id="pers{{ s.id }}" name="personnel" type="number" min="0" max="500" step="1" value="{{ s.personnel }}" required style="width:110px">
+        <button class="btn" type="submit">Save</button>
+        <span class="muted sm">Set to 0 to take the station off the recommendation list.</span>
+      </form>
+      {% endif %}
+    </div>{% endfor %}
+    <p class="empty" hidden>No stations match your filters.</p>
+  </div>{% endfor %}
+  <div class="pager"><span class="muted" id="showing"></span><span class="btn btn-primary">1</span></div>
+</section></div>
+<dialog id="dlg"><h3 id="dName"></h3><dl class="details" id="dBody"></dl><div class="form-actions"><button class="btn btn-primary" onclick="dlg.close()">Close</button></div></dialog>
+<script type="application/json" id="st-data">{{ details|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script>
+const S = JSON.parse(document.getElementById("st-data").textContent), $ = id => document.getElementById(id); let asc = true, tab = "stations";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function apply() {
+  const m = $("muni").value, q = $("sq").value.trim().toLowerCase(); let n = 0;
+  document.querySelectorAll(".slist").forEach(p => {
+    const rows = [...p.querySelectorAll(".srow")].sort((a, b) => (a.dataset.km - b.dataset.km) * (asc ? 1 : -1));
+    rows.forEach(r => { p.insertBefore(r, p.querySelector(".empty")); const ok = (!m || r.dataset.muni === m) && (!q || r.dataset.name.includes(q)); r.hidden = !ok; });
+    const vis = rows.filter(r => !r.hidden).length; p.querySelector(".empty").hidden = vis > 0; if (p.dataset.panel === tab) n = vis; });
+  $("showing").textContent = n ? `Showing 1-${n} of ${n} stations` : "Showing 0 stations";
+}
+$("muni").onchange = apply; $("sq").oninput = apply;
+$("sortBtn").onclick = () => { asc = !asc; $("sortBtn").firstChild.textContent = asc ? "Sort: nearest first " : "Sort: farthest first "; $("arrow").innerHTML = asc ? "&darr;" : "&uarr;"; apply(); };
+function showTab(name) { tab = name;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
+  document.querySelectorAll(".slist").forEach(p => p.hidden = p.dataset.panel !== tab);
+  document.querySelectorAll(".tab-field").forEach(f => f.value = tab); apply(); }
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
+document.querySelectorAll("[data-detail]").forEach(b => b.onclick = () => { const s = S[b.dataset.detail]; $("dName").textContent = s.name;
+  $("dBody").innerHTML = [["Municipality", s.municipality], ["Status", s.status], ["Distance", s.km + " km"], ["ETA", s.eta], ["Personnel", s.personnel],
+    ["Units", s.units.map(u => `${u.label} (${u.status.toLowerCase()}${u.incident ? " – " + u.incident : ""})`).join(", ")]].map(([k, v]) => `<div class="${k === "Units" ? "full" : ""}"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join(""); $("dlg").showModal(); });
+// After saving a change, come back to the same tab
+const startTab = new URLSearchParams(location.search).get("tab");
+showTab(["stations", "equipment", "personnel"].includes(startTab) ? startTab : "stations");
+</script>{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% set page_title = "Forgot password" %}
+{% block shell %}
+<div class="login-page">
+  <header class="login-header"><img src="{{ url_for('static', filename='img/seal.png') }}" alt="BFP seal">
+    <div><strong>BFP CAMSUR</strong><span>Emergency Resource Decision Support System</span></div></header>
+  <div class="login-main"><section class="login-hero"><small>ACCOUNT RECOVERY</small><h1>Reset your<br>password.</h1>
+    <p>Enter your username or official email. If it matches an active account, you will get a reset link that works for 30 minutes.</p></section>
+    <section class="login-card"><h2>Forgot password</h2><p class="card-sub">We'll help you get back in.</p>
+    {% if sent %}
+      <div class="toast toast-success" role="status"><span>If that account exists, a reset link has been created.</span></div>
+      {% if link %}<p class="card-sub"><b>Demo mode:</b> no email server is connected, so the link is shown here.</p>
+        <a class="btn btn-primary btn-block" href="{{ link }}">Choose a new password</a>{% endif %}
+      <div class="login-links"><a class="forgot" href="{{ url_for('login') }}">Back to sign in</a></div>
+    {% else %}
+      <form method="post" novalidate><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label for="identifier">Username or official email</label>
+          <input class="input" id="identifier" name="identifier" autocomplete="username" autofocus required></div>
+        <button class="btn btn-primary btn-block" type="submit">Create reset link</button></form>
+      <div class="login-links"><a class="forgot" href="{{ url_for('login') }}">Back to sign in</a></div>
+    {% endif %}</section></div>
+  <div class="login-footer">Authorized personnel access &middot; Demonstration data. Not official BFP records.</div>
+</div>
+{% endblock %}

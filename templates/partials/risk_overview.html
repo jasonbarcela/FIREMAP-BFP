@@ -1,0 +1,42 @@
+{% from "macros.html" import kpi_card, risk_pill %}
+<section class="kpi-grid kpi-3">
+  {{ kpi_card("Total Incidents", total, span ~ " • " ~ high_risk_areas ~ " high-risk areas") }}
+  {{ kpi_card("Avg. Response Time", (avg_response|round|int ~ " min") if avg_response is not none else "n/a",
+      (("Target: " ~ target ~ " min • " ~ ((avg_response - target)|abs|round(1)) ~ " min " ~ ("above" if avg_response > target else "below") ~ " target") if avg_response is not none else "No response times recorded yet")) }}
+  {{ kpi_card("Highest Incident Type", top.name, top.incidents ~ " incidents • " ~ top_pct ~ "% of all incidents") }}
+</section>
+<div class="grid-2">
+  <section class="card"><h2 class="card-title">Incidents by Municipality</h2>
+    <div class="hbars">{% for m in munis %}<div class="hrow"><span>{{ m.name }}</span>
+      <div class="htrack"><i style="width:{{ (m.incidents / (munis[0].incidents or 1) * 100)|round }}%;background:var(--c-{{ m.risk }})"></i></div>
+      <b>{{ m.incidents }}</b>{{ risk_pill(m.level) }}</div>{% endfor %}</div>
+    <p class="card-sub mt">Incident count &rarr; &nbsp;•&nbsp; Highest to lowest</p></section>
+  <section class="card"><h2 class="card-title">Incidents by Type</h2>
+    <div class="hbars">{% for t in types %}<div class="hrow t"><span>{{ t.name }}</span>
+      <div class="htrack"><i style="width:{{ (t.incidents / (types[0].incidents or 1) * 100)|round }}%;background:#2F4A7A"></i></div><b>{{ t.incidents }}</b></div>{% endfor %}</div>
+    <p class="card-sub mt">Incident count &rarr; &nbsp;•&nbsp; Total {{ total }}</p></section>
+  <section class="card"><h2 class="card-title">Monthly Trend</h2><p class="card-sub">{{ trend_title }} • {{ monthly|sum }} incidents</p>
+    <div class="chart-wrap" style="height:230px"><canvas id="trend" role="img" aria-label="Monthly incident trend"></canvas></div></section>
+  <section class="card"><h2 class="card-title">Municipal Risk Priorities</h2>
+    <div class="table-scroll mt"><table class="table"><thead><tr><th>Municipality</th><th>Incidents</th><th>Risk Level</th><th>Recommended action</th></tr></thead><tbody>
+    {% for m in munis %}<tr><td>{{ m.name }}</td><td>{{ m.incidents }}</td><td>{{ risk_pill(m.level) }}</td><td>{{ m.action }}</td></tr>{% endfor %}
+    </tbody></table></div></section>
+</div>
+<section class="card" id="method">
+  <h2 class="card-title">How risk levels are calculated</h2>
+  <p class="card-sub">Every municipality and barangay gets a score from 0 to 100 using the same three indices. Levels update automatically as reports are added, edited or deleted.</p>
+  <div class="formula mt"><b>Risk score</b> = {{ (method.w[0]*100)|round|int }}% &times; Frequency + {{ (method.w[1]*100)|round|int }}% &times; Severity + {{ (method.w[2]*100)|round|int }}% &times; Response delay</div>
+  <ul class="method-list">
+    <li><b>Frequency</b> &ndash; incidents in the area &divide; incidents in the busiest area &times; 100.</li>
+    <li><b>Severity</b> &ndash; average of High = 3, Medium = 2, Low = 1 points, scaled to 100.</li>
+    <li><b>Response delay</b> &ndash; average response time &divide; {{ method.worst }} min &times; 100 (capped at 100). Response time is the minutes from alarm to arrival; for new dispatches it is the estimated travel time at {{ method.speed }} km/h.</li>
+    <li><b>Levels</b> &ndash; High at {{ method.high }} or more, Medium at {{ method.medium }} to {{ method.high - 0.1 }}, Low below {{ method.medium }}. A <i>high-risk area</i> is a barangay scoring High.</li>
+  </ul>
+  <div class="table-scroll mt"><table class="table"><thead><tr><th>Municipality</th><th>Frequency</th><th>Severity</th><th>Delay</th><th>Score</th><th>Level</th></tr></thead><tbody>
+    {% for m in munis %}<tr><td>{{ m.name }}</td><td>{{ m.freq }}</td><td>{{ m.severity }}</td><td>{{ m.delay }}</td><td><b>{{ m.score }}</b></td><td>{{ risk_pill(m.level) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <h3 class="sub-title mt">Barangay hotspots (top {{ hotspots|length }})</h3>
+  <div class="table-scroll"><table class="table"><thead><tr><th>Barangay</th><th>Incidents</th><th>Score</th><th>Level</th></tr></thead><tbody>
+    {% for h in hotspots %}<tr><td>{{ h.name }}</td><td>{{ h.incidents }}</td><td>{{ h.score }}</td><td>{{ risk_pill(h.level) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>

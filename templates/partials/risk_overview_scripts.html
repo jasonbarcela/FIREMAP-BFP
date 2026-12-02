@@ -1,0 +1,10 @@
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const vals = {{ monthly|tojson }}, labels = {{ months|tojson }};
+const lab = { id: "lab", afterDatasetsDraw(c) { const x = c.ctx; x.save(); x.font = "600 11px Inter,sans-serif"; x.fillStyle = "#1B2A4E"; x.textAlign = "center";
+  c.getDatasetMeta(0).data.forEach((p, i) => x.fillText(vals[i], p.x, p.y - 9)); x.restore(); } };
+new Chart(document.getElementById("trend"), { type: "line", plugins: [lab],
+  data: { labels, datasets: [{ data: vals, borderColor: "#1B2A4E", backgroundColor: "#1B2A4E", borderWidth: 1.5, pointRadius: 3, tension: 0 }] },
+  options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false } },
+    scales: { y: { beginAtZero: true, suggestedMax: 20, ticks: { stepSize: 10 }, grid: { color: "#E5E9F0" }, border: { display: false } }, x: { grid: { display: false } } } } });
+</script>

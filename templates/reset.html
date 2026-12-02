@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set page_title = "Reset password" %}
+{% block shell %}
+<div class="login-page">
+  <header class="login-header"><img src="{{ url_for('static', filename='img/seal.png') }}" alt="BFP seal">
+    <div><strong>BFP CAMSUR</strong><span>Emergency Resource Decision Support System</span></div></header>
+  <div class="login-main"><section class="login-hero"><small>ACCOUNT RECOVERY</small><h1>Choose a new<br>password.</h1>
+    <p>Use at least 8 characters with an uppercase letter, a lowercase letter and a number.</p></section>
+    <section class="login-card">
+    {% if not valid %}<h2>Link expired</h2><p class="card-sub">This reset link is invalid, already used or older than 30 minutes.</p>
+      <a class="btn btn-primary btn-block" href="{{ url_for('forgot') }}">Request a new link</a>
+    {% else %}<h2>New password</h2><p class="card-sub">Enter it twice to confirm.</p>
+      {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" novalidate><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label for="password">New password</label><input class="input" id="password" name="password" type="password" autocomplete="new-password" autofocus required></div>
+        <div class="field"><label for="confirm">Confirm password</label><input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" required></div>
+        <button class="btn btn-primary btn-block" type="submit">Save password</button></form>{% endif %}
+    </section></div>
+  <div class="login-footer">Authorized personnel access &middot; Demonstration data. Not official BFP records.</div>
+</div>
+{% endblock %}

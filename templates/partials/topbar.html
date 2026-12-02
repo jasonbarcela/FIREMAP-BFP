@@ -1,0 +1,23 @@
+{% from "macros.html" import icon %}
+<header class="topbar">
+  <nav class="breadcrumb" aria-label="Breadcrumb">Camarines Sur &nbsp;/&nbsp; <span>{{ crumb|default(page_title) }}</span></nav>
+  <span class="demo-banner" role="note" title="Demonstration data. Not official BFP records."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4 2.8 20h18.4z"/><path d="M12 10v4.5M12 17.5v.01"/></svg><span>Demonstration data. Not official BFP records.</span></span>
+  <div class="topbar-right">
+    <div class="user-menu bell" data-menu style="border:0;padding:0">
+      <button class="icon-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">{{ icon('bell') }}{% if notifications %}<i class="dot"></i>{% endif %}</button>
+      <div class="dropdown notif" role="menu">
+        <strong class="notif-h">Active incidents</strong>
+        {% for n in notifications %}<a href="{{ url_for('incident_detail', iid=n.id) }}" role="menuitem"><b>{{ n.id }}</b> · {{ n.municipality }}<br><small>{{ n.status }} · {{ n.when }}</small></a>{% else %}<span class="notif-empty">No active incidents</span>{% endfor %}
+        <a href="{{ url_for('incidents') }}" class="link-strong" role="menuitem">View all reports &rarr;</a>
+      </div>
+    </div>
+    <div class="user-menu" data-menu>
+      <button aria-haspopup="true" aria-expanded="false">
+        <span class="avatar">{{ user.initials }}</span>
+        <span class="who-text"><div class="name">{{ user.name }}</div><div class="role">{{ user.role }}</div></span>
+        <span class="chev">{{ icon('chevron') }}</span>
+      </button>
+      <div class="dropdown" role="menu"><a href="{{ url_for('settings') }}" role="menuitem">Settings</a><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" role="menuitem">Log out</button></form></div>
+    </div>
+  </div>
+</header>

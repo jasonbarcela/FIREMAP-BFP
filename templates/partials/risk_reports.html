@@ -1,0 +1,30 @@
+<div class="rep-grid">
+  <aside class="card rep-params">
+    <div class="eyebrow">REPORT PARAMETERS</div>
+    <h2 class="card-title" style="font-size:16px;margin-top:4px">Build a consolidated report</h2>
+    <p class="card-sub">Export creates a local demonstration file. It is not submitted to BFP.</p>
+    <div class="field mt"><label for="rType">Report type</label><select class="input" id="rType">
+      <option value="summary">Incident summary</option><option value="risk">Risk by municipality</option>
+      <option value="type">Incidents by type</option><option value="trend">Monthly trend</option></select></div>
+    <div class="field mt"><label for="rRange">Date range</label><select class="input" id="rRange">
+      {% for r in ranges %}<option value="{{ r.key }}">{{ r.label }}</option>{% endfor %}</select></div>
+    <div class="field mt"><label for="rMuni">Municipality</label><select class="input" id="rMuni">
+      <option value="all">All municipalities</option>{% for m in municipalities %}<option>{{ m }}</option>{% endfor %}</select></div>
+    <button class="btn btn-red btn-block mt" id="rExport" type="button">Export demonstration CSV</button>
+    <button class="btn btn-block mt-s" id="rPrint" type="button">Print report layout</button>
+  </aside>
+  <section class="card" id="rPreview" aria-live="polite">
+    <span class="demo-tag">DEMONSTRATION DATA</span>
+    <div class="rep-head"><img src="{{ url_for('static', filename='img/seal.png') }}" alt="BFP seal">
+      <div><small>Bureau of Fire Protection, Camarines Sur</small><h3 id="rTitle"></h3><p class="muted" id="rSub"></p></div></div>
+    <hr class="rep-rule">
+    <div class="stat-boxes">
+      <div><span>Total records</span><b id="kTotal"></b></div>
+      <div><span>Municipalities</span><b id="kMunis"></b></div>
+      <div><span>Open reports</span><b id="kOpen"></b></div>
+    </div>
+    <p class="cmp-title" id="rHead"></p><div id="rRows"></div>
+    <hr class="rep-line"><p class="rep-note">Demonstration data. Not official BFP records. Prepared only for research evaluation.</p>
+  </section>
+</div>
+<script type="application/json" id="risk-data">{{ {"records": records, "now": now, "ranges": ranges, "riskOf": risk_of, "actionOf": action_of}|tojson }}</script>
